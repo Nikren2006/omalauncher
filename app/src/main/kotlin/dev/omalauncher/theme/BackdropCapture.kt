@@ -28,9 +28,6 @@ object BackdropCapture {
 
     val frame: ImageBitmap? get() = compositeFrame ?: wallpaperFrame
 
-    @Volatile
-    var capturing: Boolean = false
-
     private var active by mutableStateOf(0)
 
     val wanted: Boolean get() = active > 0

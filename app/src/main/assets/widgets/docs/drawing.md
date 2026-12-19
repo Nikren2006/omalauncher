@@ -129,7 +129,9 @@ keep models apart, build a thing that's one piece as one mesh, and split long th
 
 A GPU fragment shader in AGSL (Android 13+; older phones show `fallback`).
 Write `half4 main(float2 p)`. `size` (pixels) and `time` (seconds) are
-declared for you. Declare your own uniforms and pass them in `uniforms`:
+declared for you. Return a premultiplied color: multiply its rgb by its alpha,
+as in `half4(rgb * a, a)`, or a transparent shader adds its full rgb over what is
+behind it instead of blending by alpha. Declare your own uniforms and pass them in `uniforms`:
 numbers become `float`, lists become `float2`–`float4`, colors become `half4`.
 Since owl 22 a list can fill an array uniform, its numbers in order, lists in it
 flattened, at most 4096: `uniform float3 rocks[8];` takes `rocks.map(r => [r.x, r.y, r.size])`
@@ -137,7 +139,8 @@ with exactly 8 of them. And `uniform shader name;` samples an image, given as a 
 `Image` takes one: `name.eval(uv)` is its color at `uv`, from 0 to 1 across it and repeating past.
 An animated GIF or WebP stays on one frame here, as it does as a model's `image:`. As an `Image`'s src,
 `"background"` is the home's composite under the widget, its background, other widgets and live frames of
-an animated wallpaper, so a shader can distort, mask or filter it (owl 34, see Backdrop in docs/nodes.md).
+an animated wallpaper (without the widget itself, so a shader reading it doesn't feed its own last frame
+back in), so a shader can distort, mask or filter it (owl 34, see Backdrop in docs/nodes.md).
 For a shader uniform, `uv` from 0 to 1 covers the composite directly under the shader node, so a tile's
 shader samples its own part of the screen, not the whole composite squeezed into the tile.
 

@@ -105,7 +105,7 @@ fun LauncherRoot(
     val ready = runtime.launcherReady
     // With our live wallpaper active the window is transparent and Android draws the wallpaper behind it.
     val showOwnBackground = !ready || !runtime.themes.liveWallpaperActive && runtime.themes.wallpaper == null
-    CompositeBackdropHost(runtime, Modifier.fillMaxSize()) {
+    CompositeBackdropHost(runtime, state, Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
