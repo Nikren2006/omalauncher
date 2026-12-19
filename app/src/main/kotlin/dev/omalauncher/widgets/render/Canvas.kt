@@ -1036,6 +1036,7 @@ internal fun ShaderNode(
     val images = remember(code) { Compiler.shaderImages(code) }
     val textures = remember(shader) { Textures(unit = true) }
     val readsTime = remember(code) { Compiler.shaderReadsTime(code) }
+    useLiveBackdrop(images.isNotEmpty() && LocalBackdrop.current?.liveWanted?.invoke() == true)
     // Every frame over every pixel costs a lot of GPU (manga on a Galaxy Tab A8: 125 ms a frame).
     Spacer(
         (if (readsTime) modifier.graphicsLayer() else modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }).drawBehind {

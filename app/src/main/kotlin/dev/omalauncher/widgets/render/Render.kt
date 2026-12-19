@@ -716,6 +716,7 @@ private fun Element(
                 inst.imageShown(src, true)
                 onDispose { inst.imageShown(src, false) }
             }
+            useLiveBackdrop(src == "background" && LocalBackdrop.current?.liveWanted?.invoke() == true)
             val image =
                 if (src.startsWith("media:")) {
                     remember(src) {

@@ -183,7 +183,9 @@ class ThemeStore(
 
     val lastAnimated: String? get() = prefs.getString(LAST_ANIMATED, null)
 
-    val backdrop: File? get() = background.takeUnless { liveWallpaperActive && style.style.wallpaperOn(WallpaperPlace.Home) is WallpaperPick.Animated }
+    val liveBackdrop: Boolean get() = liveWallpaperActive && style.style.wallpaperOn(WallpaperPlace.Home) is WallpaperPick.Animated
+
+    val backdrop: File? get() = background.takeUnless { liveBackdrop }
 
     fun imageOn(place: WallpaperPlace): File? = (style.style.wallpaperOn(place) as? WallpaperPick.Image)?.name?.let { current?.backgroundNamed(it) } ?: background
 

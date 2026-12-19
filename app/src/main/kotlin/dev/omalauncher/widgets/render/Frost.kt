@@ -42,6 +42,8 @@ import kotlin.math.roundToInt
 class Backdrop(
     val file: () -> File?,
     val offset: () -> Float,
+    val live: () -> ImageBitmap? = { null },
+    val liveWanted: () -> Boolean = { false },
 )
 
 val LocalBackdrop = staticCompositionLocalOf<Backdrop?> { null }

@@ -59,6 +59,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import dev.omalauncher.linux.ComputerLink
 import dev.omalauncher.ui.settings.LinkComputerScreen
 import dev.omalauncher.Runtime
+import dev.omalauncher.theme.BackdropCapture
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.StyleStore
 import dev.omalauncher.widgets.HomeStore
@@ -139,7 +140,15 @@ private fun DesktopScreen(
     }
     if (!state.faceShowing) SystemBarFrames()
     val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null } }
-    val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.backdrop }, { state.wallpaperOffset }) }
+    val backdrop =
+        remember(runtime, state) {
+            Backdrop(
+                { runtime.themes.backdrop },
+                { state.wallpaperOffset },
+                { if (runtime.themes.liveBackdrop) BackdropCapture.frame else null },
+                { runtime.themes.liveBackdrop },
+            )
+        }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {
         HomeScreen(runtime, state, Modifier.fillMaxSize())
     }

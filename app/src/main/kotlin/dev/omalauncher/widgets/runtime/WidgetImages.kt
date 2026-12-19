@@ -69,6 +69,12 @@ internal class WidgetImages(
 
     fun image(src: String): WidgetImage? {
         if (src.isEmpty()) return null
+        if (src == BACKGROUND_SRC) {
+            services.backdropFrame()?.let {
+                requests.remove(BACKGROUND_SRC)
+                return WidgetImage.Raster(it)
+            }
+        }
         if (src.startsWith("app:")) return services.appIcon(src.removePrefix("app:"))?.let { WidgetImage.Raster(it) }
         if (src.startsWith("icon:")) return services.launcherIcon(src.removePrefix("icon:"))?.let { WidgetImage.Raster(it) }
         if (src.startsWith("mask:")) return services.launcherMask(src.removePrefix("mask:"))?.let { WidgetImage.Raster(it) }

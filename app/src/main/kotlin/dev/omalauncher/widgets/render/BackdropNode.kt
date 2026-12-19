@@ -1,8 +1,10 @@
 package dev.omalauncher.widgets.render
 
+import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
@@ -12,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
@@ -29,12 +32,22 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import dev.omalauncher.graphics.decodeForScreen
+import dev.omalauncher.theme.BackdropCapture
 import dev.omalauncher.theme.LauncherStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
+
+@Composable
+internal fun useLiveBackdrop(active: Boolean) {
+    DisposableEffect(active) {
+        val release = if (active) BackdropCapture.request() else null
+        onDispose { release?.invoke() }
+    }
+}
 
 @Composable
 internal fun BackdropNode(
@@ -43,15 +56,22 @@ internal fun BackdropNode(
 ) {
     val backdrop = LocalBackdrop.current
     val file = backdrop?.file()
+    val live = backdrop?.live?.invoke()
+    val liveWanted = backdrop?.liveWanted?.invoke() == true
+    useLiveBackdrop(liveWanted)
     val context = LocalContext.current
     val density = LocalDensity.current
     val blurDp = p.float("blur", 0f)()
-    val image by produceState<ImageBitmap?>(null, file, blurDp) {
+    val image by produceState<ImageBitmap?>(null, file, live, blurDp) {
         val f = file
+        val l = live
+        val radius = if (blurDp > 0) FrostCache.radius(blurDp.toDouble(), density.density) else 0
         value =
             when {
+                l != null && radius > 0 -> withContext(Dispatchers.Default) { LiveFrost.blur(l, radius) }
+                l != null -> l
                 f == null -> null
-                blurDp > 0 -> FrostCache.get(f, FrostCache.radius(blurDp.toDouble(), density.density), context)
+                radius > 0 -> FrostCache.get(f, radius, context)
                 else -> withContext(Dispatchers.IO) { decodeForScreen(f, context)?.asImageBitmap() }
             }
     }
@@ -64,6 +84,32 @@ internal fun BackdropNode(
     val tint = p.observe("tint")?.let { p.color(it) }
     val mix = p.float("mix", 1f)()
     Box(modifier.then(BackdropElement(img, backdrop?.offset ?: { 0.5f }, corner, tint, mix)))
+}
+
+private object LiveFrost {
+    private val cache = WeakHashMap<ImageBitmap, HashMap<Int, ImageBitmap>>()
+
+    fun blur(
+        image: ImageBitmap,
+        radius: Int,
+    ): ImageBitmap {
+        synchronized(cache) { cache[image]?.get(radius)?.let { return it } }
+        val result =
+            runCatching {
+                val src = image.asAndroidBitmap()
+                val w = src.width
+                val h = src.height
+                val px = IntArray(w * h)
+                src.getPixels(px, 0, w, 0, 0, w, h)
+                FrostCache.blur(px, w, h, radius)
+                Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888).asImageBitmap()
+            }.getOrNull() ?: image
+        synchronized(cache) {
+            if (cache.size > 8) cache.clear()
+            cache.getOrPut(image) { HashMap() }[radius] = result
+        }
+        return result
+    }
 }
 
 private data class BackdropElement(

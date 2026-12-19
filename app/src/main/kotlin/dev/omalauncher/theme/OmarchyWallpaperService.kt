@@ -25,6 +25,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
@@ -32,7 +33,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.toColorInt
 import dev.omalauncher.App
@@ -44,6 +48,7 @@ import dev.omalauncher.widgets.render.OffscreenOwner
 import dev.omalauncher.widgets.WidgetEngine
 import dev.omalauncher.widgets.render.offscreenWindow
 import dev.omalauncher.widgets.render.WallpaperContent
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -267,7 +272,37 @@ class OmarchyWallpaperService : WallpaperService() {
         @Composable
         private fun Showing() {
             val picture = pictures[place]
-            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(themeColor(colors, "background", Color.BLACK)))) {
+            val capture = BackdropCapture.wanted && shown && !isPreview
+            val layer = rememberGraphicsLayer()
+            if (capture) {
+                LaunchedEffect(layer) {
+                    while (true) {
+                        if (layer.size.width > 0 && layer.size.height > 0) {
+                            val frame =
+                                try {
+                                    layer.toImageBitmap()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Throwable) {
+                                    null
+                                }
+                            frame?.let(BackdropCapture::publish)
+                        }
+                        delay(CAPTURE_FRAME_MS)
+                    }
+                }
+            }
+            val base = Modifier.fillMaxSize()
+            val drawn =
+                if (capture) {
+                    base.drawWithContent {
+                        layer.record { this@drawWithContent.drawContent() }
+                        drawLayer(layer)
+                    }
+                } else {
+                    base
+                }
+            Box(drawn.background(androidx.compose.ui.graphics.Color(themeColor(colors, "background", Color.BLACK)))) {
                 picture?.animated?.let { key(it) { WallpaperContent(it.instance) } }
                 picture?.image?.let { bmp ->
                     val image = bmp.asImageBitmap()
@@ -304,6 +339,8 @@ class OmarchyWallpaperService : WallpaperService() {
                 .stateIn(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), SharingStarted.Eagerly, emptySet())
     }
 }
+
+private const val CAPTURE_FRAME_MS = 100L
 
 internal fun drawableSize(
     width: Int,
