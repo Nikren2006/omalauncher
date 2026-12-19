@@ -34,6 +34,13 @@ jobs:
           ndk=$(sed -n 's/^NDK_VERSION=//p' scripts/fetch-proot.sh)
           [ -d "$ANDROID_HOME/ndk/$ndk" ] || yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$ndk" >/dev/null
 
+      # The release APK packages the proot native library; fetch-proot.sh builds it into jniLibs, and the
+      # release build's pre<variant>Build task fails without it (as release.yml does before it builds).
+      - name: Fetch proot
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq libarchive-tools
+          scripts/fetch-proot.sh
+
       - uses: actions/cache@v6
         with:
           path: |
