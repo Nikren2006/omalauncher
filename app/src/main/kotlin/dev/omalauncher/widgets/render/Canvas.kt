@@ -44,6 +44,9 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -944,6 +947,10 @@ private class Textures(
     private val svgs = IdentityHashMap<android.graphics.Picture, android.graphics.Bitmap>()
     private val frames = WeakHashMap<WidgetImage.Animated, android.graphics.Bitmap>()
 
+    private var backgroundBitmap: android.graphics.Bitmap? = null
+    private var backgroundShader: android.graphics.BitmapShader? = null
+    private var backgroundRect = FloatArray(4)
+
     fun bitmap(image: WidgetImage): android.graphics.Bitmap? =
         when (image) {
             is WidgetImage.Raster -> image.bitmap.asAndroidBitmap()
@@ -959,6 +966,45 @@ private class Textures(
                 if (unit) setLocalMatrix(android.graphics.Matrix().apply { setScale(1f / bitmap.width, 1f / bitmap.height) })
             }
         }
+    }
+
+    /**
+     * The "background" composite is the whole screen, but a shader's uv is 0..1 across its own
+     * bounds. Map uv onto the part of the composite under the shader node, so two tiles at
+     * different places sample what is behind each of them rather than the whole screen in both.
+     */
+    fun backgroundShader(
+        bitmap: android.graphics.Bitmap,
+        bounds: FloatArray,
+        root: FloatArray,
+    ): android.graphics.BitmapShader {
+        val bw = bitmap.width.toFloat()
+        val bh = bitmap.height.toFloat()
+        val rw = root[0]
+        val rh = root[1]
+        val w = bounds[2]
+        val h = bounds[3]
+        val valid = rw > 0f && rh > 0f && w > 0f && h > 0f && bw > 0f && bh > 0f
+        val left = if (valid) bounds[0] / rw * bw else 0f
+        val top = if (valid) bounds[1] / rh * bh else 0f
+        val cropW = if (valid) w / rw * bw else bw
+        val cropH = if (valid) h / rh * bh else bh
+        val rect = backgroundRect
+        val cached = backgroundShader
+        if (cached != null && backgroundBitmap === bitmap && rect[0] == left && rect[1] == top && rect[2] == cropW && rect[3] == cropH) return cached
+        val matrix =
+            android.graphics.Matrix().apply {
+                setTranslate(-left, -top)
+                postScale(1f / cropW, 1f / cropH)
+            }
+        val shader =
+            android.graphics.BitmapShader(bitmap, android.graphics.Shader.TileMode.CLAMP, android.graphics.Shader.TileMode.CLAMP).apply {
+                setLocalMatrix(matrix)
+            }
+        backgroundBitmap = bitmap
+        backgroundShader = shader
+        backgroundRect = floatArrayOf(left, top, cropW, cropH)
+        return shader
     }
 
     private fun svgBitmap(image: WidgetImage.Vector): android.graphics.Bitmap? {
@@ -1036,10 +1082,23 @@ internal fun ShaderNode(
     val images = remember(code) { Compiler.shaderImages(code) }
     val textures = remember(shader) { Textures(unit = true) }
     val readsTime = remember(code) { Compiler.shaderReadsTime(code) }
+    val bounds = remember { FloatArray(4) }
+    val root = remember { FloatArray(2) }
     useLiveBackdrop(images.isNotEmpty() && LocalBackdrop.current?.liveWanted?.invoke() == true)
     // Every frame over every pixel costs a lot of GPU (manga on a Galaxy Tab A8: 125 ms a frame).
     Spacer(
-        (if (readsTime) modifier.graphicsLayer() else modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }).drawBehind {
+        (if (readsTime) modifier.graphicsLayer() else modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
+            .onGloballyPositioned { coords ->
+                val pos = coords.positionInRoot()
+                bounds[0] = pos.x
+                bounds[1] = pos.y
+                bounds[2] = coords.size.width.toFloat()
+                bounds[3] = coords.size.height.toFloat()
+                val screen = coords.findRootCoordinates().size
+                root[0] = screen.width.toFloat()
+                root[1] = screen.height.toFloat()
+            }
+            .drawBehind {
             val started = System.nanoTime()
             inst.drawing {
                 shader.setFloatUniform("size", size.width, size.height)
@@ -1048,7 +1107,13 @@ internal fun ShaderNode(
                 // Android needs a shader for every image before drawing.
                 for (name in images) {
                     val src = uniforms[name]?.takeIf { it != Null }?.toString()
-                    val sampler = textures.shader(src?.let(inst::image)?.let(textures::bitmap) ?: CLEAR_PIXEL)
+                    val bitmap = src?.let(inst::image)?.let(textures::bitmap)
+                    val sampler =
+                        if (src == "background" && bitmap != null) {
+                            textures.backgroundShader(bitmap, bounds, root)
+                        } else {
+                            textures.shader(bitmap ?: CLEAR_PIXEL)
+                        }
                     // The regex also matches a name in a comment; Android throws for one the code doesn't declare.
                     try {
                         shader.setInputShader(name, sampler)
