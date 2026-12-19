@@ -138,11 +138,10 @@ flattened, at most 4096: `uniform float3 rocks[8];` takes `rocks.map(r => [r.x, 
 with exactly 8 of them. And `uniform shader name;` samples an image, given as a src the way
 `Image` takes one: `name.eval(uv)` is its color at `uv`, from 0 to 1 across it and repeating past.
 An animated GIF or WebP stays on one frame here, as it does as a model's `image:`. As an `Image`'s src,
-`"background"` is the home's composite under the widget, its background, other widgets and live frames of
-an animated wallpaper (without the widget itself, so a shader reading it doesn't feed its own last frame
-back in), so a shader can distort, mask or filter it (owl 34, see Backdrop in docs/nodes.md).
-For a shader uniform, `uv` from 0 to 1 covers the composite directly under the shader node, so a tile's
-shader samples its own part of the screen, not the whole composite squeezed into the tile.
+`"background"` is the wallpaper behind the widget, its background image or live frames of
+an animated wallpaper, so a shader can distort, mask or filter it (owl 34, see Backdrop in docs/nodes.md).
+For a shader uniform, `uv` from 0 to 1 covers the wallpaper directly under the shader node, so a tile's
+shader samples its own part of the screen, not the whole wallpaper squeezed into the tile.
 
 ```owl
 Shader {

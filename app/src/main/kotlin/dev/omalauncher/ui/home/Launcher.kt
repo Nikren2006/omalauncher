@@ -105,15 +105,13 @@ fun LauncherRoot(
     val ready = runtime.launcherReady
     // With our live wallpaper active the window is transparent and Android draws the wallpaper behind it.
     val showOwnBackground = !ready || !runtime.themes.liveWallpaperActive && runtime.themes.wallpaper == null
-    CompositeBackdropHost(runtime, state, Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .then(if (showOwnBackground) Modifier.background(Palette.background) else Modifier)
-                .keysRoot(),
-        ) {
-            if (ready) DesktopScreen(runtime, state) else SetupScreen(runtime)
-        }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .then(if (showOwnBackground) Modifier.background(Palette.background) else Modifier)
+            .keysRoot(),
+    ) {
+        if (ready) DesktopScreen(runtime, state) else SetupScreen(runtime)
     }
 }
 
@@ -147,8 +145,8 @@ private fun DesktopScreen(
             Backdrop(
                 { runtime.themes.backdrop },
                 { state.wallpaperOffset },
-                { BackdropCapture.frame },
-                { true },
+                { if (runtime.themes.liveBackdrop) BackdropCapture.wallpaperFrame else null },
+                { runtime.themes.liveBackdrop },
             )
         }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {

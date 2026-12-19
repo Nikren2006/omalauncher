@@ -1,26 +1,29 @@
 package dev.omalauncher.widgets.render
 
 import android.graphics.Bitmap
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
-import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.GlobalPositionAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
@@ -49,12 +52,14 @@ internal fun useLiveBackdrop(active: Boolean) {
     }
 }
 
+@RequiresApi(Build.VERSION_CODES.S)
+private fun blurEffect(radius: Float): RenderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+
 @Composable
 internal fun BackdropNode(
     p: Props,
     modifier: Modifier,
 ) {
-    p.inst.usesBackdrop = true
     val backdrop = LocalBackdrop.current
     val file = backdrop?.file()
     val live = backdrop?.live?.invoke()
@@ -63,7 +68,12 @@ internal fun BackdropNode(
     val context = LocalContext.current
     val density = LocalDensity.current
     val blurDp = p.float("blur", 0f)()
-    val image by produceState<ImageBitmap?>(null, file, live, blurDp) {
+    // Live wallpaper frames change every frame they are published: blur them on the GPU as the
+    // tile draws instead of blurring the whole frame on the CPU for every tile that uses it.
+    val liveBlur = live != null && blurDp > 0 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val directLive = live != null && (liveBlur || blurDp <= 0f)
+    val produced by produceState<ImageBitmap?>(null, file, if (directLive) null else live, blurDp) {
+        if (directLive) return@produceState
         val f = file
         val l = live
         val radius = if (blurDp > 0) FrostCache.radius(blurDp.toDouble(), density.density) else 0
@@ -76,7 +86,7 @@ internal fun BackdropNode(
                 else -> withContext(Dispatchers.IO) { decodeForScreen(f, context)?.asImageBitmap() }
             }
     }
-    val img = image
+    val img = if (directLive) live else produced
     if (img == null) {
         Spacer(modifier)
         return
@@ -84,7 +94,22 @@ internal fun BackdropNode(
     val corner = p.float("radius", if (p.has("border")) 8f * LauncherStyle.cornerScale else 0f)
     val tint = p.observe("tint")?.let { p.color(it) }
     val mix = p.float("mix", 1f)()
-    Box(modifier.then(BackdropElement(img, backdrop?.offset ?: { 0.5f }, corner, tint, mix)))
+    val shape = RoundedCornerShape(corner().dp)
+    val effect =
+        if (liveBlur) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) blurEffect(with(density) { blurDp.dp.toPx() }) else null
+        } else {
+            null
+        }
+    Box(
+        modifier
+            .graphicsLayer {
+                this.shape = shape
+                clip = true
+                renderEffect = effect
+            }
+            .then(BackdropElement(img, backdrop?.offset ?: { 0.5f }, live != null, tint, mix)),
+    )
 }
 
 private object LiveFrost {
@@ -116,16 +141,16 @@ private object LiveFrost {
 private data class BackdropElement(
     val image: ImageBitmap,
     val offset: () -> Float,
-    val corner: () -> Float,
+    val screenSpace: Boolean,
     val tint: Color?,
     val mix: Float,
 ) : ModifierNodeElement<BackdropDrawNode>() {
-    override fun create() = BackdropDrawNode(image, offset, corner, tint, mix)
+    override fun create() = BackdropDrawNode(image, offset, screenSpace, tint, mix)
 
     override fun update(node: BackdropDrawNode) {
         node.image = image
         node.offset = offset
-        node.corner = corner
+        node.screenSpace = screenSpace
         node.tint = tint
         node.mix = mix
         node.invalidateDraw()
@@ -135,44 +160,48 @@ private data class BackdropElement(
 private class BackdropDrawNode(
     var image: ImageBitmap,
     var offset: () -> Float,
-    var corner: () -> Float,
+    var screenSpace: Boolean,
     var tint: Color?,
     var mix: Float,
 ) : Modifier.Node(),
     DrawModifierNode,
     GlobalPositionAwareModifierNode {
-    private val clip = Path()
-
     override fun onGloballyPositioned(coordinates: LayoutCoordinates) = invalidateDraw()
 
     override fun ContentDrawScope.draw() {
         val coords = requireLayoutCoordinates()
-        val pos = coords.positionInWindow()
+        val pos = coords.positionInRoot()
         val screen = coords.findRootCoordinates().size
         val img = image
         val bw = img.width.toFloat()
         val bh = img.height.toFloat()
         val scale = max(screen.width / bw, screen.height / bh)
-        val srcW = screen.width / scale
-        val srcH = screen.height / scale
-        val travel = min(bw - srcW, srcW / 2)
-        val left = (bw - srcW - travel) / 2 + travel * offset().coerceIn(0f, 1f)
-        val top = (bh - srcH) / 2
-        val r = corner().dp.toPx()
-        clip.reset()
-        clip.addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(r)))
-        clipPath(clip) {
-            drawImage(
-                img,
-                dstOffset = IntOffset((-left * scale - pos.x).roundToInt(), (-top * scale - pos.y).roundToInt()),
-                dstSize = IntSize((bw * scale).roundToInt(), (bh * scale).roundToInt()),
-                filterQuality = FilterQuality.Low,
-            )
-            val t = tint
-            if (t != null) {
-                val m = mix.coerceIn(0f, 1f)
-                if (m > 0f) drawRect(t.copy(alpha = t.alpha * m))
-            }
+        val dstW = (bw * scale).roundToInt()
+        val dstH = (bh * scale).roundToInt()
+        val dstX: Float
+        val dstY: Float
+        if (screenSpace) {
+            dstX = (screen.width - dstW) / 2f - pos.x
+            dstY = (screen.height - dstH) / 2f - pos.y
+        } else {
+            val srcW = screen.width / scale
+            val srcH = screen.height / scale
+            val travel = min(bw - srcW, srcW / 2)
+            val left = (bw - srcW - travel) / 2 + travel * offset().coerceIn(0f, 1f)
+            val top = (bh - srcH) / 2
+            dstX = -left * scale - pos.x
+            dstY = -top * scale - pos.y
+        }
+        drawImage(
+            img,
+            dstOffset = IntOffset(dstX.roundToInt(), dstY.roundToInt()),
+            dstSize = IntSize(dstW, dstH),
+            filterQuality = FilterQuality.Low,
+        )
+        val t = tint
+        if (t != null) {
+            val m = mix.coerceIn(0f, 1f)
+            if (m > 0f) drawRect(t.copy(alpha = t.alpha * m))
         }
     }
 }
