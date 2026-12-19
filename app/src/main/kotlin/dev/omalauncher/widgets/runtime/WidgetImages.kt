@@ -145,6 +145,10 @@ internal class WidgetImages(
     }
 
     private suspend fun loadNow(src: String) {
+        if (src == BACKGROUND_SRC) {
+            loadBackground()
+            return
+        }
         val remote = src.startsWith("https://")
         if (remote && images[src] != null) return
         val decoded =
@@ -164,6 +168,20 @@ internal class WidgetImages(
         val failure = if (remote) "image '$src' couldn't be downloaded, or isn't an image" else "image '$src' couldn't be loaded"
         if (image == null) report(failure) else retract(failure)
         (images.put(src, image) as? WidgetImage.Animated)?.stopAll()
+    }
+
+    private suspend fun loadBackground() {
+        val file = withContext(Dispatchers.IO) { services.backdropFile() }
+        if (file == null) {
+            images[BACKGROUND_SRC] = null
+            stamps.remove(BACKGROUND_SRC)
+            return
+        }
+        val stamp = file.lastModified()
+        if (stamps[BACKGROUND_SRC] == stamp) return
+        stamps[BACKGROUND_SRC] = stamp
+        val image = withContext(Dispatchers.IO) { runCatching { decode(BACKGROUND_SRC, file) }.getOrNull() }
+        (images.put(BACKGROUND_SRC, image) as? WidgetImage.Animated)?.stopAll()
     }
 
     private suspend fun decode(
@@ -205,6 +223,7 @@ internal class WidgetImages(
     }
 
     private companion object {
+        private const val BACKGROUND_SRC = "background"
         private const val RECHECK_MS = 5_000L
 
         private const val STREAM_RECHECK_MS = 1_000L

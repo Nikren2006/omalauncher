@@ -187,6 +187,8 @@ interface Services {
 
     fun guestFile(path: String): java.io.File?
 
+    fun backdropFile(): java.io.File? = null
+
     fun fileUpdates(path: String): Flow<String>
 
     fun terminal(

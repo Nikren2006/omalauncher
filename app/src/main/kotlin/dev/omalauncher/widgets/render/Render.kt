@@ -764,6 +764,7 @@ private fun Element(
                 Spacer(m.drawBehind { drawRect(fallback()) })
             }
         }
+        "Backdrop" -> BackdropNode(p, mod.then(if (sized) Modifier else Modifier.fillMaxSize()))
         "Spacer" -> Spacer(mod)
         "Slider" -> SliderNode(p, mod, sized)
         "Input" -> InputNode(p, mod, sized)

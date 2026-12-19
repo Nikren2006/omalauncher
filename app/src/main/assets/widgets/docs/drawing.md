@@ -135,7 +135,9 @@ Since owl 22 a list can fill an array uniform, its numbers in order, lists in it
 flattened, at most 4096: `uniform float3 rocks[8];` takes `rocks.map(r => [r.x, r.y, r.size])`
 with exactly 8 of them. And `uniform shader name;` samples an image, given as a src the way
 `Image` takes one: `name.eval(uv)` is its color at `uv`, from 0 to 1 across it and repeating past.
-An animated GIF or WebP stays on one frame here, as it does as a model's `image:`.
+An animated GIF or WebP stays on one frame here, as it does as a model's `image:`. As an `Image`'s src,
+`"background"` is the home's own background image, so a shader can distort, mask or filter it (owl 34,
+see Backdrop in docs/nodes.md).
 
 ```owl
 Shader {

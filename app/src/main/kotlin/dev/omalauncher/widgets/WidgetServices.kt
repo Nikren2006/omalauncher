@@ -371,6 +371,8 @@ class WidgetServices(
         return proot.guestFile(p)
     }
 
+    override fun backdropFile(): File? = runtime.themes.backdrop
+
     /** The guest can't identify the phone: it has no DMI tables, and /system isn't mounted. */
     private fun device(): Value =
         Obj(

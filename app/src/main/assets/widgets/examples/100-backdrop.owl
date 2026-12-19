@@ -1,0 +1,23 @@
+widget "backdrop-sandwich" {
+  size: 6x3
+  minSize: 3x2
+  padding: 0
+  meta { owl: 34; description: "The home background captured under the tile and filtered: a frosted, tinted layer with words drawn over it"; version: "1.0"; license: "MIT"; category: "system" }
+
+  // The Backdrop node takes the part of the home background behind it and filters
+  // it (blur, tint, mix); the Column draws over the result, so the tile is a
+  // sandwich of filtered background and content. With an animated wallpaper on,
+  // or off home, the Backdrop shows nothing and the tile is bare.
+  Box {
+    fill: true
+    Backdrop { fill: true; blur: 20; tint: background; mix: 0.4 }
+    Column {
+      fill: true
+      align: center
+      justify: center
+      gap: 6
+      Text { text: "frosted"; style: huge; color: foreground }
+      Text { text: "the background under this tile, blurred and tinted"; style: small; color: muted; align: center }
+    }
+  }
+}
