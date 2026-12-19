@@ -3,6 +3,8 @@ package dev.omalauncher.ui.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.draw.drawWithContent
+import dev.omalauncher.theme.BackdropCapture
 import dev.omalauncher.widgets.WidgetEngine
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -72,6 +74,9 @@ internal fun WidgetTile(
     val bare = spec.isFace && waitsForLinux == null && instance != null && needs.isEmpty()
     Box(
         modifier
+            .drawWithContent {
+                if (!(BackdropCapture.capturing && instance?.usesBackdrop == true)) drawContent()
+            }
             .then(
                 when {
                     !bare -> Modifier.tile(focused)

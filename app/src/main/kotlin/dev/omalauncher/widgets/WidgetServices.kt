@@ -374,7 +374,8 @@ class WidgetServices(
 
     override fun backdropFile(): File? = runtime.themes.backdrop
 
-    override fun backdropFrame(): ImageBitmap? = if (runtime.themes.liveBackdrop) BackdropCapture.frame else null
+    override fun backdropFrame(): ImageBitmap? =
+        BackdropCapture.compositeFrame ?: if (runtime.themes.liveBackdrop) BackdropCapture.wallpaperFrame else null
 
     /** The guest can't identify the phone: it has no DMI tables, and /system isn't mounted. */
     private fun device(): Value =

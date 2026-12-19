@@ -724,7 +724,12 @@ class WidgetInstance(
         if (reported.remove(message)) onRetract(message)
     }
 
-    fun image(src: String): WidgetImage? = images.image(src)
+    var usesBackdrop: Boolean = false
+
+    fun image(src: String): WidgetImage? {
+        if (src == "background") usesBackdrop = true
+        return images.image(src)
+    }
 
     fun imageShown(
         src: String,

@@ -286,7 +286,7 @@ class OmarchyWallpaperService : WallpaperService() {
                                 } catch (_: Throwable) {
                                     null
                                 }
-                            frame?.let(BackdropCapture::publish)
+                            if (frame != null) BackdropCapture.publishWallpaper(frame)
                         }
                         delay(CAPTURE_FRAME_MS)
                     }

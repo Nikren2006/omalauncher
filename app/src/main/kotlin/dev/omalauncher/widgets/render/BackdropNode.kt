@@ -54,6 +54,7 @@ internal fun BackdropNode(
     p: Props,
     modifier: Modifier,
 ) {
+    p.inst.usesBackdrop = true
     val backdrop = LocalBackdrop.current
     val file = backdrop?.file()
     val live = backdrop?.live?.invoke()
