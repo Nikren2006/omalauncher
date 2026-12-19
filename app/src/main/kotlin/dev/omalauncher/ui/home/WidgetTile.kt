@@ -23,11 +23,14 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -70,8 +73,22 @@ internal fun WidgetTile(
     keyboard: Float = 0f,
 ) {
     val bare = spec.isFace && waitsForLinux == null && instance != null && needs.isEmpty()
+    val holes = LocalBackdropHoles.current
+    val hole = remember { BackdropHole() }
+    DisposableEffect(holes, hole) {
+        holes?.add(hole)
+        onDispose { holes?.remove(hole) }
+    }
+    SideEffect { hole.usesBackdrop = { instance?.usesBackdrop == true } }
     Box(
         modifier
+            .then(
+                if (holes != null) {
+                    Modifier.onGloballyPositioned { hole.coordinates = it }
+                } else {
+                    Modifier
+                },
+            )
             .then(
                 when {
                     !bare -> Modifier.tile(focused)

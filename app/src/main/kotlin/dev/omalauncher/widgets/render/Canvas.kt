@@ -91,8 +91,6 @@ import dev.omalauncher.graphics.PixelPainter
 import dev.omalauncher.graphics.pixelTile
 import java.util.IdentityHashMap
 import java.util.WeakHashMap
-import kotlin.math.max
-import kotlin.math.min
 
 private const val MAX_OPS = 4000
 
@@ -971,15 +969,14 @@ private class Textures(
     }
 
     /**
-     * The "background" bitmap is either a screen-space live wallpaper frame or the raw wallpaper
-     * image, which is cover-cropped and shifted by [wallpaperOffset]. A shader's uv is 0..1 across
-     * its own bounds, so map uv onto the part of the screen under the shader node.
+     * The "background" composite is the whole screen, but a shader's uv is 0..1 across its own
+     * bounds. Map uv onto the part of the composite under the shader node, so two tiles at
+     * different places sample what is behind each of them rather than the whole screen in both.
      */
     fun backgroundShader(
         bitmap: android.graphics.Bitmap,
         bounds: FloatArray,
         root: FloatArray,
-        wallpaperOffset: Float?,
     ): android.graphics.BitmapShader {
         val bw = bitmap.width.toFloat()
         val bh = bitmap.height.toFloat()
@@ -988,29 +985,10 @@ private class Textures(
         val w = bounds[2]
         val h = bounds[3]
         val valid = rw > 0f && rh > 0f && w > 0f && h > 0f && bw > 0f && bh > 0f
-        var left = 0f
-        var top = 0f
-        var cropW = bw
-        var cropH = bh
-        if (valid) {
-            if (wallpaperOffset == null) {
-                left = bounds[0] / rw * bw
-                top = bounds[1] / rh * bh
-                cropW = w / rw * bw
-                cropH = h / rh * bh
-            } else {
-                val scale = max(rw / bw, rh / bh)
-                val srcW = rw / scale
-                val srcH = rh / scale
-                val travel = min(bw - srcW, srcW / 2)
-                val wallLeft = (bw - srcW - travel) / 2 + travel * wallpaperOffset.coerceIn(0f, 1f)
-                val wallTop = (bh - srcH) / 2
-                left = wallLeft + bounds[0] / scale
-                top = wallTop + bounds[1] / scale
-                cropW = w / scale
-                cropH = h / scale
-            }
-        }
+        val left = if (valid) bounds[0] / rw * bw else 0f
+        val top = if (valid) bounds[1] / rh * bh else 0f
+        val cropW = if (valid) w / rw * bw else bw
+        val cropH = if (valid) h / rh * bh else bh
         val rect = backgroundRect
         val cached = backgroundShader
         if (cached != null && backgroundBitmap === bitmap && rect[0] == left && rect[1] == top && rect[2] == cropW && rect[3] == cropH) return cached
@@ -1106,8 +1084,7 @@ internal fun ShaderNode(
     val readsTime = remember(code) { Compiler.shaderReadsTime(code) }
     val bounds = remember { FloatArray(4) }
     val root = remember { FloatArray(2) }
-    val backdrop = LocalBackdrop.current
-    useLiveBackdrop(images.isNotEmpty() && backdrop?.liveWanted?.invoke() == true)
+    useLiveBackdrop(images.isNotEmpty() && LocalBackdrop.current?.liveWanted?.invoke() == true)
     // Every frame over every pixel costs a lot of GPU (manga on a Galaxy Tab A8: 125 ms a frame).
     Spacer(
         (if (readsTime) modifier.graphicsLayer() else modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
@@ -1133,8 +1110,7 @@ internal fun ShaderNode(
                     val bitmap = src?.let(inst::image)?.let(textures::bitmap)
                     val sampler =
                         if (src == "background" && bitmap != null) {
-                            val screenSpace = backdrop?.live?.invoke() != null
-                            textures.backgroundShader(bitmap, bounds, root, if (screenSpace) null else backdrop?.offset?.invoke() ?: 0.5f)
+                            textures.backgroundShader(bitmap, bounds, root)
                         } else {
                             textures.shader(bitmap ?: CLEAR_PIXEL)
                         }
