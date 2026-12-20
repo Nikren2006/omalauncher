@@ -89,6 +89,7 @@ import dev.omalauncher.apps.actionWords
 import dev.omalauncher.apps.linuxHits
 import dev.omalauncher.apps.kind
 import dev.omalauncher.apps.profileKind
+import dev.omalauncher.theme.BackdropCapture
 import dev.omalauncher.theme.LauncherStyle
 import dev.omalauncher.SettingsPage
 import dev.omalauncher.apps.allApps
@@ -370,6 +371,11 @@ class WidgetServices(
         val p = if (path.startsWith("~/")) Proot.GUEST_HOME + "/" + path.removePrefix("~/") else path
         return proot.guestFile(p)
     }
+
+    override fun backdropFile(): File? = runtime.themes.backdrop
+
+    override fun backdropFrame(): ImageBitmap? =
+        if (runtime.themes.liveBackdrop) BackdropCapture.wallpaperFrame else null
 
     /** The guest can't identify the phone: it has no DMI tables, and /system isn't mounted. */
     private fun device(): Value =

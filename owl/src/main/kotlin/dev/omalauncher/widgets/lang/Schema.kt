@@ -27,6 +27,7 @@ internal val KINDS: Map<String, Kind> =
         "Sparkline" to Kind(setOf("values", "min", "max", "color", "area", "thickness"), Children.NONE),
         "Canvas" to Kind(emptySet(), Children.DRAW),
         "Shader" to Kind(setOf("code", "uniforms", "fallback"), Children.NONE),
+        "Backdrop" to Kind(setOf("blur", "tint", "mix"), Children.NONE),
         "Spacer" to Kind(emptySet(), Children.NONE),
         "Terminal" to Kind(setOf("command", "fontSize"), Children.NONE),
         "Browser" to Kind(setOf("url", "js", "zoom"), Children.NONE),
@@ -146,7 +147,7 @@ internal val SINCE =
         listOf("pickImage", PICK_INTO_STATE).associateWith { 31 } +
         mapOf(STORE_ACTION to 32, WALLPAPER_FILE to 32) +
         listOf("android.acceleration", "android.environment", "android.compass", "android.steps", "steps", "android.motion.spin").associateWith { 33 } +
-        mapOf("pixelIcons" to 34)
+        mapOf("pixelIcons" to 34, "Backdrop" to 34)
 
 const val STORE_APP = "launcher:store"
 

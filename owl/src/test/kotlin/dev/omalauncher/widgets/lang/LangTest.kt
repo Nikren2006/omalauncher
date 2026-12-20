@@ -1396,6 +1396,15 @@ class LangTest {
         }
     }
 
+    @Test fun backdropCapturesTheBackground() {
+        val p = Compiler.compile("widget \"t\" {\n meta { owl: 34 }\n Backdrop { fill: true; blur: 16; tint: accent; mix: 0.4 }\n}")
+        assertEquals(1, p.root.size)
+        assertTrue(compileError("widget \"t\" {\n meta { owl: 33 }\n Backdrop { fill: true }\n}").contains("needs owl 34"))
+        assertTrue(compileError("widget \"t\" {\n meta { owl: 34 }\n Backdrop { fill: true; bogus: 1 }\n}").contains("has no property 'bogus'"))
+        val w = Compiler.compile(wallpaper(" Backdrop { fill: true }", level = 34))
+        assertEquals(OwlKind.Wallpaper, w.kind)
+    }
+
     @Test fun aWallpaperReadsNothingPersonalAndRunsNothing() {
         for (source in listOf("cmd(\"date\")", "cmd(\"date\") optional", "stream(\"top\")", "http(\"https://example.com\")", "ws(\"wss://example.com\")", "file(\"~/x\")", "android.notifications", "android.calendar", "android.location")) {
             assertTrue(source, compileError(wallpaper(" source s = $source\n Text { text: s }")).contains("before the phone is unlocked"))

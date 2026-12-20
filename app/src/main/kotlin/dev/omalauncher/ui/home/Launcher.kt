@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -59,6 +60,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import dev.omalauncher.linux.ComputerLink
 import dev.omalauncher.ui.settings.LinkComputerScreen
 import dev.omalauncher.Runtime
+import dev.omalauncher.theme.BackdropCapture
 import dev.omalauncher.theme.Style
 import dev.omalauncher.theme.StyleStore
 import dev.omalauncher.widgets.HomeStore
@@ -115,6 +117,14 @@ fun LauncherRoot(
 }
 
 @Composable
+private fun WallpaperBackground(state: LauncherState, bmp: ImageBitmap) {
+    val offset = state.wallpaperOffset
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        drawWallpaper(bmp, offset)
+    }
+}
+
+@Composable
 private fun DesktopScreen(
     runtime: Runtime,
     state: LauncherState,
@@ -132,14 +142,20 @@ private fun DesktopScreen(
 
     if (!runtime.themes.liveWallpaperActive) {
         runtime.themes.wallpaper?.let { bmp ->
-            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-                drawWallpaper(bmp, state.wallpaperOffset)
-            }
+            WallpaperBackground(state, bmp)
         }
     }
     if (!state.faceShowing) SystemBarFrames()
     val covered = remember(state) { { state.homeCovered || runtime.widgets.openScreen != null } }
-    val backdrop = remember(runtime, state) { Backdrop({ runtime.themes.backdrop }, { state.wallpaperOffset }) }
+    val backdrop =
+        remember(runtime, state) {
+            Backdrop(
+                { runtime.themes.backdrop },
+                { state.wallpaperOffset },
+                { if (runtime.themes.liveBackdrop) BackdropCapture.wallpaperFrame else null },
+                { runtime.themes.liveBackdrop },
+            )
+        }
     CompositionLocalProvider(LocalHomeCovered provides covered, LocalBackdrop provides backdrop) {
         HomeScreen(runtime, state, Modifier.fillMaxSize())
     }
