@@ -1107,6 +1107,7 @@ internal fun ShaderNode(
     val bounds = remember { FloatArray(4) }
     val root = remember { FloatArray(2) }
     val backdrop = LocalBackdrop.current
+    val liveFrame = backdrop?.live?.invoke()
     useLiveBackdrop(images.isNotEmpty() && backdrop?.liveWanted?.invoke() == true)
     // Every frame over every pixel costs a lot of GPU (manga on a Galaxy Tab A8: 125 ms a frame).
     Spacer(
@@ -1130,10 +1131,15 @@ internal fun ShaderNode(
                 // Android needs a shader for every image before drawing.
                 for (name in images) {
                     val src = uniforms[name]?.takeIf { it != Null }?.toString()
-                    val bitmap = src?.let(inst::image)?.let(textures::bitmap)
+                    val bitmap =
+                        if (src == "background" && liveFrame != null) {
+                            textures.bitmap(WidgetImage.Raster(liveFrame))
+                        } else {
+                            src?.let(inst::image)?.let(textures::bitmap)
+                        }
                     val sampler =
                         if (src == "background" && bitmap != null) {
-                            val screenSpace = backdrop?.live?.invoke() != null
+                            val screenSpace = liveFrame != null
                             textures.backgroundShader(bitmap, bounds, root, if (screenSpace) null else backdrop?.offset?.invoke() ?: 0.5f)
                         } else {
                             textures.shader(bitmap ?: CLEAR_PIXEL)

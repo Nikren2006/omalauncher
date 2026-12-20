@@ -340,7 +340,7 @@ class OmarchyWallpaperService : WallpaperService() {
     }
 }
 
-private const val CAPTURE_FRAME_MS = 100L
+private const val CAPTURE_FRAME_MS = 33L
 
 internal fun drawableSize(
     width: Int,
