@@ -5,6 +5,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.activity.compose.BackHandler
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
@@ -116,6 +117,14 @@ fun LauncherRoot(
 }
 
 @Composable
+private fun WallpaperBackground(state: LauncherState, bmp: ImageBitmap) {
+    val offset = state.wallpaperOffset
+    Canvas(Modifier.fillMaxSize().graphicsLayer()) {
+        drawWallpaper(bmp, offset)
+    }
+}
+
+@Composable
 private fun DesktopScreen(
     runtime: Runtime,
     state: LauncherState,
@@ -133,9 +142,7 @@ private fun DesktopScreen(
 
     if (!runtime.themes.liveWallpaperActive) {
         runtime.themes.wallpaper?.let { bmp ->
-            Canvas(Modifier.fillMaxSize().graphicsLayer()) {
-                drawWallpaper(bmp, state.wallpaperOffset)
-            }
+            WallpaperBackground(state, bmp)
         }
     }
     if (!state.faceShowing) SystemBarFrames()
