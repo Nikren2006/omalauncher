@@ -34,6 +34,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalGraphicsContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.drawscope.DrawStyle
 import androidx.compose.ui.graphics.drawscope.Fill
@@ -45,8 +46,12 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.node.DrawModifierNode
+import androidx.compose.ui.node.GlobalPositionAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -1111,67 +1116,103 @@ internal fun ShaderNode(
     // Every frame over every pixel costs a lot of GPU (manga on a Galaxy Tab A8: 125 ms a frame).
     Spacer(
         (if (readsTime) modifier.graphicsLayer() else modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen })
-            .onGloballyPositioned { coords ->
-                val pos = coords.positionInRoot()
-                bounds[0] = pos.x
-                bounds[1] = pos.y
-                bounds[2] = coords.size.width.toFloat()
-                bounds[3] = coords.size.height.toFloat()
-                val screen = coords.findRootCoordinates().size
-                root[0] = screen.width.toFloat()
-                root[1] = screen.height.toFloat()
-            }
-            .drawBehind {
-            val started = System.nanoTime()
-            val liveFrame = backdrop?.live?.invoke()
-            val wallpaperOffset = backdrop?.offset?.invoke() ?: 0.5f
-            inst.drawing {
-                shader.setFloatUniform("size", size.width, size.height)
-                if (readsTime) shader.setFloatUniform("time", inst.time().toFloat())
-                val uniforms = (p.now("uniforms") as? Obj)?.fields.orEmpty()
-                // Android needs a shader for every image before drawing.
-                for (name in images) {
-                    val src = uniforms[name]?.takeIf { it != Null }?.toString()
-                    val bitmap =
-                        if (src == "background" && liveFrame != null) {
-                            textures.bitmap(WidgetImage.Raster(liveFrame))
-                        } else {
-                            src?.let(inst::image)?.let(textures::bitmap)
-                        }
-                    val sampler =
-                        if (src == "background" && bitmap != null) {
-                            val screenSpace = liveFrame != null
-                            textures.backgroundShader(bitmap, bounds, root, if (screenSpace) null else wallpaperOffset)
-                        } else {
-                            textures.shader(bitmap ?: CLEAR_PIXEL)
-                        }
-                    // The regex also matches a name in a comment; Android throws for one the code doesn't declare.
-                    try {
-                        shader.setInputShader(name, sampler)
-                    } catch (e: IllegalArgumentException) {
-                        inst.report("Shader image '$name': ${e.message}")
-                    }
-                }
-                uniforms.forEach { (name, v) ->
-                    if (name in images) return@forEach
-                    try {
-                        when {
-                            v is Lst -> shader.setFloatUniform(name, flatFloats(v))
-                            v.num() != null -> shader.setFloatUniform(name, v.num()!!.toFloat())
-                            else ->
-                                Builtins.argb(v, inst)?.let { c ->
-                                    val col = androidx.compose.ui.graphics.Color(c)
-                                    shader.setFloatUniform(name, col.red, col.green, col.blue, col.alpha)
+            .then(
+                ShaderDrawElement(bounds, root) {
+                    val started = System.nanoTime()
+                    val liveFrame = backdrop?.live?.invoke()
+                    val wallpaperOffset = backdrop?.offset?.invoke() ?: 0.5f
+                    inst.drawing {
+                        shader.setFloatUniform("size", size.width, size.height)
+                        if (readsTime) shader.setFloatUniform("time", inst.time().toFloat())
+                        val uniforms = (p.now("uniforms") as? Obj)?.fields.orEmpty()
+                        // Android needs a shader for every image before drawing.
+                        for (name in images) {
+                            val src = uniforms[name]?.takeIf { it != Null }?.toString()
+                            val bitmap =
+                                if (src == "background" && liveFrame != null) {
+                                    textures.bitmap(WidgetImage.Raster(liveFrame))
+                                } else {
+                                    src?.let(inst::image)?.let(textures::bitmap)
                                 }
+                            val sampler =
+                                if (src == "background" && bitmap != null) {
+                                    val screenSpace = liveFrame != null
+                                    textures.backgroundShader(bitmap, bounds, root, if (screenSpace) null else wallpaperOffset)
+                                } else {
+                                    textures.shader(bitmap ?: CLEAR_PIXEL)
+                                }
+                            // The regex also matches a name in a comment; Android throws for one the code doesn't declare.
+                            try {
+                                shader.setInputShader(name, sampler)
+                            } catch (e: IllegalArgumentException) {
+                                inst.report("Shader image '$name': ${e.message}")
+                            }
                         }
-                    } catch (e: IllegalArgumentException) {
-                        inst.report("Shader uniform '$name': ${e.message}")
+                        uniforms.forEach { (name, v) ->
+                            if (name in images) return@forEach
+                            try {
+                                when {
+                                    v is Lst -> shader.setFloatUniform(name, flatFloats(v))
+                                    v.num() != null -> shader.setFloatUniform(name, v.num()!!.toFloat())
+                                    else ->
+                                        Builtins.argb(v, inst)?.let { c ->
+                                            val col = androidx.compose.ui.graphics.Color(c)
+                                            shader.setFloatUniform(name, col.red, col.green, col.blue, col.alpha)
+                                        }
+                                }
+                            } catch (e: IllegalArgumentException) {
+                                inst.report("Shader uniform '$name': ${e.message}")
+                            }
+                        }
                     }
-                }
-            }
-            guard.watchFirstDraw(code, view)
-            drawRect(brush)
-            inst.recordDraw(System.nanoTime() - started)
-        },
+                    guard.watchFirstDraw(code, view)
+                    drawRect(brush)
+                    inst.recordDraw(System.nanoTime() - started)
+                },
+            ),
     )
+}
+
+private data class ShaderDrawElement(
+    val bounds: FloatArray,
+    val root: FloatArray,
+    val onDraw: ContentDrawScope.() -> Unit,
+) : ModifierNodeElement<ShaderDrawNode>() {
+    override fun create() = ShaderDrawNode(bounds, root, onDraw)
+
+    override fun update(node: ShaderDrawNode) {
+        node.onDraw = onDraw
+        node.invalidateDraw()
+    }
+}
+
+private class ShaderDrawNode(
+    val bounds: FloatArray,
+    val root: FloatArray,
+    var onDraw: ContentDrawScope.() -> Unit,
+) : Modifier.Node(),
+    DrawModifierNode,
+    GlobalPositionAwareModifierNode {
+    override fun ContentDrawScope.draw() {
+        onDraw()
+        drawContent()
+    }
+
+    override fun onGloballyPositioned(coordinates: LayoutCoordinates) {
+        val pos = coordinates.positionInRoot()
+        val screen = coordinates.findRootCoordinates().size
+        val w = coordinates.size.width.toFloat()
+        val h = coordinates.size.height.toFloat()
+        if (bounds[0] != pos.x || bounds[1] != pos.y || bounds[2] != w || bounds[3] != h ||
+            root[0] != screen.width.toFloat() || root[1] != screen.height.toFloat()
+        ) {
+            bounds[0] = pos.x
+            bounds[1] = pos.y
+            bounds[2] = w
+            bounds[3] = h
+            root[0] = screen.width.toFloat()
+            root[1] = screen.height.toFloat()
+            invalidateDraw()
+        }
+    }
 }
